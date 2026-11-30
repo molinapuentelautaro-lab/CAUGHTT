@@ -212,7 +212,7 @@ Se comprobaron las rutas de imágenes, la asignación de remitentes en los 16 ch
 
 Estas comprobaciones no equivalen a una prueba visual completa de todos los recorridos en todos los navegadores. La revisión de ortografía, tildes, puntuación y voseo fue realizada; pueden surgir ajustes menores durante las pruebas finales.
 
-El juego incorpora un servidor local opcional para cuentas de usuario. La partida todavía no guarda su progreso en una base de datos ni sincroniza entre dispositivos. Al recargar, comienza una sesión nueva.
+El juego incorpora un servidor local opcional con base de datos SQLite (`data/caught.db`) para cuentas de usuario. Las contraseñas no se guardan como texto: se almacenan mediante hash `scrypt` con una sal aleatoria. El botón «Cerrar sesión», visible dentro del teléfono durante la investigación, invalida el token de sesión en la base de datos y devuelve a la portada. La partida todavía no guarda su progreso ni sincroniza entre dispositivos.
 
 ## Últimos cambios incorporados
 

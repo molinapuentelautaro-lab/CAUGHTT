@@ -299,13 +299,12 @@ async submitAuth(mode, form) {
 
   try {
     const response = await fetch(`/api/auth/${mode === 'register' ? 'register' : 'login'}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, email, password })
     });
     const result = await response.json();
     if (!response.ok) return this.authFeedback(feedbackId, result.error || 'No se pudo completar la operación.', 'error');
-    localStorage.setItem('caught_session', result.token);
-    localStorage.setItem('caught_user', JSON.stringify(result.user));
+    this.setSession(result.token, result.user);
     this.authFeedback(feedbackId, result.message + ' Preparando tu investigación...', 'success');
     window.setTimeout(() => this.showScreen('case-card-screen'), 1200);
   } catch {
@@ -332,6 +331,25 @@ async submitAuth(mode, form) {
    this.authFeedback('reset-feedback',result.message,'success');
    window.setTimeout(()=>this.showScreen('login-screen'),1200);
   } catch { this.authFeedback('reset-feedback','No se pudo conectar con el servidor.','error'); }
+ },
+ setSession(token,user){
+  if(token){localStorage.setItem('caught_session',token);localStorage.setItem('caught_user',JSON.stringify(user));}
+  this.currentUser=user;const label=Caught.ui.$('#session-user');if(label)label.textContent=user.name;
+ },
+ async restoreSession(){
+  const token=localStorage.getItem('caught_session')||'';
+  try {
+   const headers=token?{Authorization:`Bearer ${token}`}:{},response=await fetch('/api/auth/session',{credentials:'same-origin',headers}),result=await response.json();
+   if(response.ok){this.setSession(token,result.user);this.showScreen('case-card-screen');}else {localStorage.removeItem('caught_session');localStorage.removeItem('caught_user');}
+  } catch { /* La página puede estar abierta sin el servidor: se validará al iniciar sesión. */ }
+ },
+ async logout(){
+  const token=localStorage.getItem('caught_session');
+  try {await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',headers:token?{Authorization:`Bearer ${token}`}:{}});} finally {
+   localStorage.removeItem('caught_session');localStorage.removeItem('caught_user');this.currentUser=null;
+   const control=Caught.ui.$('#session-control');if(control)control.hidden=true;
+   Caught.game.reset();this.closeApp();this.showScreen('start-screen');
+  }
  },
 
  openApp(id){
@@ -415,6 +433,8 @@ async submitAuth(mode, form) {
 
   U.$('#password-recovery').onclick = () => this.requestPasswordReset();
   U.$('#request-reset-code').onclick = () => this.requestPasswordReset();
+  U.$('#logout-button').onclick = () => this.logout();
+  this.restoreSession();
   U.$('#expediente-button').onclick=()=>this.showScreen('briefing-screen');
   U.$('#characters-button').onclick=()=>this.showScreen('characters-screen');
   U.$('#characters-more-button').onclick=()=>this.showScreen('clue-screen');

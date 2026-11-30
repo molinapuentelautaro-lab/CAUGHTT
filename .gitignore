@@ -1,1 +1,6 @@
 data/users.json
+data/caught.db
+data/caught.db-shm
+data/caught.db-wal
+server-error.log
+server-output.log
