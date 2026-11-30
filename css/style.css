@@ -1385,3 +1385,9 @@ body.screen-transitioning .experience>.screen {pointer-events:none;will-change:t
   margin: 20px auto 0;
   color: #dfb6ff;
 }
+
+/* Sesión activa dentro del teléfono. */
+.session-control {position:fixed;z-index:20;top:max(12px,env(safe-area-inset-top));right:14px;align-items:center;gap:8px;padding:7px 9px;border:1px solid #ffffff44;border-radius:999px;color:#fff;background:#1c124ecc;font:700 12px var(--sans);backdrop-filter:blur(7px);}
+#game-screen.active + .session-control {display:flex !important;}
+.session-control button {padding:6px 9px;border:0;border-radius:999px;color:#fff;background:#e6007f;font:800 12px var(--sans);cursor:pointer;}
+.session-control button:hover {filter:brightness(1.12);}
