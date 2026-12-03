@@ -59,9 +59,9 @@ Caught.ui = {
    ============================================================ */
 'use strict';
 Caught.game = {
-  state: null, interval: null,
+  state: null, interval: null, lastProgressTick: null,
   reset() {
-    clearInterval(this.interval);this.interval=null;clearTimeout(this.completionTimer);
+    clearInterval(this.interval);this.interval=null;this.lastProgressTick=null;clearTimeout(this.completionTimer);
     this.clearClueNotice();this.state={phase:'intro',caseId:1,remaining:300,deadline:null,activeClue:null,openedClues:new Set(),answers:[],usage:{},appStarted:null};
     Object.values(Caught.apps).forEach(app=>app.reset?.());
     if(Caught.dialogos){Caught.dialogos.selected=null;Caught.dialogos.index=0;Caught.dialogos.questions=[];}
@@ -69,6 +69,7 @@ Caught.game = {
   },
   start() {
     this.reset();this.state.phase='investigation';
+    Caught.main.finishedWithTimeout=false;
     this.state.remaining=Caught.data.casos[0].tiempo_limite;
     this.state.deadline=performance.now()+this.state.remaining*1000;
     Caught.main.showScreen('game-screen');this.update();
@@ -79,7 +80,7 @@ Caught.game = {
     if(this.state.completing)return;
     if(this.state.phase!=='investigation') return;
     this.state.remaining=Math.max(0,Math.ceil((this.state.deadline-performance.now())/1000));
-    this.update();if(this.state.remaining===0)this.finish(true);
+    this.update();if(this.state.remaining===0)this.finish(true);else if(this.state.remaining%5===0&&this.lastProgressTick!==this.state.remaining){this.lastProgressTick=this.state.remaining;Caught.main.scheduleProgressSave();}
   },
   update() {
     if(!this.state)return;
@@ -108,6 +109,7 @@ Caught.game = {
     // Durante la investigación se registra la pista sin abrir la lista ni interrumpir la app.
     const isNew=!this.state.openedClues.has(id);
     this.state.activeClue=id;this.state.openedClues.add(id);this.update();
+    Caught.main.scheduleProgressSave();
     if(!review){
       if(isNew){
         this.notifyClue();
@@ -187,13 +189,13 @@ Caught.dialogos = {
   choose(id) {
     this.selected=Number(id);
     document.querySelectorAll('[data-answer]').forEach(b=>{const selected=Number(b.dataset.answer)===this.selected;b.classList.toggle('selected',selected);b.setAttribute('aria-checked',String(selected));});
-    this.showError(false);this.label();
+    this.showError(false);this.label();Caught.main.scheduleProgressSave();
   },
   confirm() {
     if(this.selected===null){this.showError(true);return;}
     const option=Caught.data.opcion.find(o=>o.id_opcion===this.selected);
     Caught.game.state.answers[this.index]=option.id_opcion;
-    if(option.consecuencia==='siguiente'){this.index++;this.render();return;}
+    if(option.consecuencia==='siguiente'){this.index++;this.render();Caught.main.scheduleProgressSave();return;}
     const c=Caught.data.conclusion.find(c=>c.id_conclusion===option.id_conclusion),st=Caught.game.state,U=Caught.ui;
     st.phase='result';
     st.correctConclusion=c.es_correcta;
@@ -221,6 +223,88 @@ Caught.main = {
  waitForLoader(){
   return new Promise(resolve=>setTimeout(resolve,1500));
  },
+ progressTimer:null,progressQueue:Promise.resolve(),restoringProgress:false,
+ buildProgress(){
+  const state=Caught.game.state;if(!state||state.phase==='intro')return null;
+  const usage={...state.usage};
+  if(state.appStarted)usage[state.appStarted.id]=(usage[state.appStarted.id]||0)+(performance.now()-state.appStarted.at)/1000;
+  const apps={};
+  Object.entries(Caught.apps).forEach(([id,app])=>{
+   apps[id]={state:app.state};
+   if(app.localMessages)apps[id].localMessages=app.localMessages;
+   if(app.drafts)apps[id].drafts=app.drafts;
+  });
+  return {version:1,game:{phase:state.phase,caseId:state.caseId,remaining:state.remaining,openedClues:[...state.openedClues],answers:state.answers,usage,correctConclusion:state.correctConclusion===true,completing:Boolean(state.completing)},screen:document.querySelector('.screen.active')?.id||'case-card-screen',currentApp:Caught.currentApp||null,appScrollTop:Caught.ui.$('#app-view .app-scroll')?.scrollTop||0,apps,dialogos:{index:Caught.dialogos.index,selected:Caught.dialogos.selected},finishedWithTimeout:Boolean(this.finishedWithTimeout)};
+ },
+ scheduleProgressSave(){
+  if(this.restoringProgress||!this.currentUser||!localStorage.getItem('caught_session')||Caught.game.state?.phase==='intro')return;
+  clearTimeout(this.progressTimer);this.progressTimer=setTimeout(()=>this.saveProgress(),350);
+ },
+ saveProgress(keepalive=false){
+  const token=localStorage.getItem('caught_session'),progress=this.buildProgress();if(!token||!progress)return Promise.resolve();
+  const request=()=>fetch('/api/progress',{method:'PUT',credentials:'same-origin',keepalive,headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({progress})});
+  this.progressQueue=this.progressQueue.catch(()=>{}).then(request).catch(()=>{});
+  return this.progressQueue;
+ },
+ async loadProgress(){
+  const token=localStorage.getItem('caught_session');if(!token)return null;
+  const response=await fetch('/api/progress',{credentials:'same-origin',headers:{Authorization:`Bearer ${token}`}});
+  if(!response.ok)return null;return (await response.json()).progress;
+ },
+ async resumeProgress(){
+  try {const progress=await this.loadProgress();if(progress&&this.restoreProgress(progress))return true;}
+  catch {/* Si no hay progreso guardado, se conserva el flujo normal de acceso. */}
+  return false;
+ },
+ restoreProgress(progress){
+  const saved=progress?.game;if(progress?.version!==1||!saved||!['investigation','questions','result'].includes(saved.phase))return false;
+  this.restoringProgress=true;clearTimeout(this.progressTimer);Caught.game.reset();
+  const clueIds=new Set(Caught.data.pistas.map(p=>p.id_pista));
+  Caught.game.state={...Caught.game.state,phase:saved.phase,caseId:1,remaining:Math.max(0,Math.min(Number(saved.remaining)||0,Caught.data.casos[0].tiempo_limite)),deadline:null,openedClues:new Set((Array.isArray(saved.openedClues)?saved.openedClues:[]).map(Number).filter(id=>clueIds.has(id))),answers:Array.isArray(saved.answers)?saved.answers.filter(id=>Caught.data.opcion.some(o=>o.id_opcion===id)):[],usage:saved.usage&&typeof saved.usage==='object'?saved.usage:{},appStarted:null,correctConclusion:saved.correctConclusion===true,completing:Boolean(saved.completing)};
+  Caught.main.finishedWithTimeout=Boolean(progress.finishedWithTimeout);
+  Object.entries(progress.apps||{}).forEach(([id,state])=>{
+   const app=Caught.apps[id];if(!app||!state||typeof state!=='object')return;
+   if(state.state&&typeof state.state==='object'&&!Array.isArray(state.state))Object.keys(app.state).forEach(key=>{if(Object.prototype.hasOwnProperty.call(state.state,key))app.state[key]=state.state[key];});
+   if(app.localMessages&&state.localMessages&&typeof state.localMessages==='object')app.localMessages=state.localMessages;
+   if(app.drafts&&state.drafts&&typeof state.drafts==='object')app.drafts=state.drafts;
+  });
+  const screen=progress.screen;
+  if(saved.phase==='investigation'){
+   const app=Caught.apps[progress.currentApp]?progress.currentApp:null;
+   Caught.game.state.deadline=performance.now()+Caught.game.state.remaining*1000;
+   Caught.currentApp=null;this.showScreen('game-screen');
+   if(app)this.openApp(app);
+   Caught.game.interval=setInterval(()=>Caught.game.tick(),250);
+   if(app&&progress.appScrollTop)requestAnimationFrame(()=>{const scroller=Caught.ui.$('#app-view .app-scroll');if(scroller)scroller.scrollTop=progress.appScrollTop;});
+   if(saved.completing){clearInterval(Caught.game.interval);Caught.game.completionTimer=setTimeout(()=>Caught.game.finish(false),3000);}
+  }else if(saved.phase==='questions'){
+   const expired=Caught.main.finishedWithTimeout;
+   Caught.ui.$('#timeout-icon').textContent=expired?'✕':'✓';Caught.ui.$('#timeout-icon').className='status-icon '+(expired?'is-timeout':'is-done');
+   Caught.ui.$('#timeout-eyebrow').textContent=expired?'04 · Tiempo agotado':'04 · Investigación finalizada';
+   Caught.ui.$('#timeout-title').textContent=expired?'Se acabó el tiempo':'Investigación finalizada';
+   Caught.ui.$('#timeout-copy').textContent=`Encontraste ${Caught.game.state.openedClues.size} de ${Caught.data.casos[0].total_pistas} pistas.`;
+   if(screen==='resolution-screen'){
+    Caught.dialogos.questions=Caught.dialogos.availableQuestions();
+    Caught.dialogos.index=Math.min(Math.max(0,Number(progress.dialogos?.index)||0),Caught.dialogos.questions.length-1);
+    Caught.dialogos.render();this.showScreen('resolution-screen');
+    if(Caught.data.opcion.some(o=>o.id_opcion===Number(progress.dialogos?.selected)))Caught.dialogos.choose(progress.dialogos.selected);
+   }else if(screen==='timeout-screen')this.showScreen('timeout-screen');
+   else {this.renderFound();this.showScreen('found-screen');}
+  }else{
+   const selected=Caught.data.opcion.find(o=>o.id_opcion===Caught.game.state.answers.at(-1));
+   const conclusion=selected&&Caught.data.conclusion.find(c=>c.id_conclusion===selected.id_conclusion);
+   if(!conclusion){this.restoringProgress=false;return false;}
+   const U=Caught.ui,st=Caught.game.state,used=Math.max(0,Caught.data.casos[0].tiempo_limite-st.remaining),mmss=`${String(Math.floor(used/60)).padStart(2,'0')}:${String(used%60).padStart(2,'0')}`;
+   st.correctConclusion=conclusion.es_correcta;U.$('#restart-button').innerHTML=conclusion.es_correcta?'Volver al inicio <span aria-hidden="true">↻</span>':'Reintentar <span aria-hidden="true">↻</span>';
+   U.$('#result-conclusion').textContent=conclusion.texto;U.$('#result-title').textContent=conclusion.es_correcta?'¡Tu conclusión es correcta!':'Tu conclusión es incorrecta.';U.$('#result-explanation').textContent=conclusion.texto_resultado;U.$('#result-progress').textContent=`Pistas encontradas: ${st.openedClues.size}/${Caught.data.casos[0].total_pistas} · Tiempo empleado: ${mmss}`;
+   this.showScreen('result-screen');
+  }
+  this.restoringProgress=false;return true;
+ },
+ async clearProgress(){
+  const token=localStorage.getItem('caught_session');if(!token)return;
+  try{await fetch('/api/progress',{method:'DELETE',credentials:'same-origin',headers:{Authorization:`Bearer ${token}`}});}catch{}
+ },
  revealFound(){
   const rows=Array.from(document.querySelectorAll('#found-list .found-row'));
   const button=document.getElementById('found-next-button');
@@ -247,6 +331,7 @@ Caught.main = {
   screens.forEach(s=>s.classList.toggle('active',s===next));
   document.body.classList.toggle('phone-open',id==='game-screen');
   window.scrollTo(0,0);next.scrollTop=0;
+  this.scheduleProgressSave();
   const finish=()=>{
    if(this.screenTransition!==serial)return;
    loader?.classList.remove('is-loading');
@@ -305,8 +390,9 @@ async submitAuth(mode, form) {
     const result = await response.json();
     if (!response.ok) return this.authFeedback(feedbackId, result.error || 'No se pudo completar la operación.', 'error');
     this.setSession(result.token, result.user);
+    const restored=mode==='login'&&await this.resumeProgress();
     this.authFeedback(feedbackId, result.message + ' Preparando tu investigación...', 'success');
-    window.setTimeout(() => this.showScreen('case-card-screen'), 1200);
+    if(!restored)window.setTimeout(() => this.showScreen('case-card-screen'), 1200);
   } catch {
     this.authFeedback(feedbackId, 'No se pudo conectar con el servidor. Iniciá el juego con npm start.', 'error');
   }
@@ -340,10 +426,12 @@ async submitAuth(mode, form) {
   const token=localStorage.getItem('caught_session')||'';
   try {
    const headers=token?{Authorization:`Bearer ${token}`}:{},response=await fetch('/api/auth/session',{credentials:'same-origin',headers}),result=await response.json();
-   if(response.ok){this.setSession(token,result.user);this.showScreen('case-card-screen');}else {localStorage.removeItem('caught_session');localStorage.removeItem('caught_user');}
+   if(response.ok){this.setSession(token,result.user);if(!await this.resumeProgress())this.showScreen('case-card-screen');}else {localStorage.removeItem('caught_session');localStorage.removeItem('caught_user');}
   } catch { /* La página puede estar abierta sin el servidor: se validará al iniciar sesión. */ }
  },
  async logout(){
+  clearInterval(Caught.game.interval);Caught.game.interval=null;Caught.game.tick();
+  clearTimeout(this.progressTimer);await this.saveProgress();
   const token=localStorage.getItem('caught_session');
   try {await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',headers:token?{Authorization:`Bearer ${token}`}:{}});} finally {
    localStorage.removeItem('caught_session');localStorage.removeItem('caught_user');this.currentUser=null;
@@ -373,6 +461,7 @@ async submitAuth(mode, form) {
  // Reintentar vuelve al celular y empieza una investigación nueva desde cero.
  restartCase(){
   const solved=Caught.game.state.correctConclusion===true;
+  if(solved)Caught.main.clearProgress();
   Caught.ui.evidenceObserver?.disconnect();
   Caught.game.reset();this.loadingGame=false;
   Caught.ui.$('#clue-dialog').close();this.closeApp();
@@ -449,7 +538,7 @@ async submitAuth(mode, form) {
   U.$('#resolution-screen .back-button').onclick=()=>Caught.dialogos.back();
   document.querySelectorAll('[data-screen]').forEach(b=>{if(!b.closest('#resolution-screen'))b.onclick=()=>this.showScreen(b.dataset.screen);});
   document.addEventListener('click',e=>{
-   const app=e.target.closest('[data-app]');if(app){this.openApp(app.dataset.app);return;}
+   const app=e.target.closest('[data-app]');if(app){this.openApp(app.dataset.app);this.scheduleProgressSave();return;}
    const answer=e.target.closest('[data-answer]');if(answer){Caught.dialogos.choose(answer.dataset.answer);return;}
    const b=e.target.closest('[data-action]');if(!b)return;
    const a=b.dataset.action,v=b.dataset.value;
@@ -458,13 +547,15 @@ async submitAuth(mode, form) {
    else if(a==='clue'){Caught.game.tick();Caught.game.openClue(v);}
    else if(a==='review-clue'){if(Caught.game.state.openedClues.has(Number(v)))Caught.game.openClue(v,true);}
    else Caught.apps[Caught.currentApp]?.handle(a,v);
+   this.scheduleProgressSave();
   });
-  U.$('#app-view').addEventListener('input',e=>Caught.apps[Caught.currentApp]?.input?.(e.target));
+  U.$('#app-view').addEventListener('input',e=>{Caught.apps[Caught.currentApp]?.input?.(e.target);this.scheduleProgressSave();});
   U.$('#clue-dialog').addEventListener('click',e=>{if(e.target===U.$('#clue-dialog')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();}});
   U.$('#clue-dialog').addEventListener('close',()=>{Caught.game.state.activeClue=null;});
   const clock=()=>{U.$('#clock').textContent=new Intl.DateTimeFormat('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());};
   clock();setInterval(clock,30000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)Caught.game.tick();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)Caught.game.tick();else this.saveProgress(true);});
+  window.addEventListener('pagehide',()=>this.saveProgress(true));
  }
 };
 document.addEventListener('DOMContentLoaded',()=>Caught.main.init());

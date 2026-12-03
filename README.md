@@ -212,7 +212,7 @@ Se comprobaron las rutas de imágenes, la asignación de remitentes en los 16 ch
 
 Estas comprobaciones no equivalen a una prueba visual completa de todos los recorridos en todos los navegadores. La revisión de ortografía, tildes, puntuación y voseo fue realizada; pueden surgir ajustes menores durante las pruebas finales.
 
-El juego incorpora un servidor local opcional con base de datos SQLite (`data/caught.db`) para cuentas de usuario. Las contraseñas no se guardan como texto: se almacenan mediante hash `scrypt` con una sal aleatoria. El botón «Cerrar sesión», visible dentro del teléfono durante la investigación, invalida el token de sesión en la base de datos y devuelve a la portada. La partida todavía no guarda su progreso ni sincroniza entre dispositivos.
+El juego incorpora un servidor local con base de datos SQLite (`data/caught.db`) para cuentas, sesiones y progreso. Las contraseñas no se guardan como texto: se almacenan mediante hash `scrypt` con una sal aleatoria. El progreso (etapa, pistas, cronómetro, respuestas y estado de las aplicaciones) se guarda por cuenta y se restaura al iniciar sesión o recargar la página. El tiempo queda pausado mientras el juego está cerrado. Para continuar la misma partida desde otro equipo, ambos deben conectarse al mismo servidor y a su base de datos; la base local de cada computadora no se sincroniza por GitHub.
 
 ## Últimos cambios incorporados
 

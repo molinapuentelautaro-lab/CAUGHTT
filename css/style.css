@@ -1386,6 +1386,155 @@ body.screen-transitioning .experience>.screen {pointer-events:none;will-change:t
   color: #dfb6ff;
 }
 
+/* Acceso y registro: mantener todo el formulario visible en la ventana. */
+#login-screen,
+#register-screen {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-height: 800px) {
+  #login-screen,
+  #register-screen {
+    padding: clamp(8px, 2dvh, 18px) clamp(16px, 4vw, 22px);
+  }
+
+  #login-screen .auth-logo,
+  #register-screen .auth-logo {
+    width: clamp(42px, 8dvh, 64px);
+    height: clamp(42px, 8dvh, 64px);
+    margin-bottom: clamp(2px, .8dvh, 6px);
+  }
+
+  #login-screen .auth-panel h1,
+  #register-screen .auth-panel h1 {
+    font-size: clamp(52px, 8dvh, 70px);
+  }
+
+  #login-screen .auth-tagline,
+  #register-screen .auth-tagline {
+    margin: clamp(3px, .8dvh, 7px) 0 clamp(8px, 1.8dvh, 15px);
+    font-size: clamp(15px, 2.5dvh, 20px);
+  }
+
+  #login-screen .auth-panel h2,
+  #register-screen .auth-panel h2 {
+    margin-bottom: 4px;
+    font-size: clamp(26px, 4.6dvh, 36px);
+  }
+
+  #login-screen .auth-description,
+  #register-screen .auth-description {
+    margin-bottom: clamp(7px, 1.6dvh, 14px);
+    font-size: clamp(13px, 1.9dvh, 15px);
+  }
+
+  #login-screen .auth-form label,
+  #register-screen .auth-form label {
+    margin: clamp(6px, 1.2dvh, 10px) 0 clamp(3px, .7dvh, 6px);
+    font-size: clamp(11px, 1.7dvh, 13px);
+  }
+
+  #login-screen .auth-input,
+  #register-screen .auth-input {
+    min-height: clamp(42px, 6.5dvh, 50px);
+  }
+
+  #login-screen .auth-recovery,
+  #register-screen .auth-recovery {
+    margin-top: 5px;
+    font-size: clamp(12px, 1.8dvh, 13px);
+  }
+
+  #login-screen .auth-submit,
+  #register-screen .auth-submit {
+    margin-top: clamp(10px, 1.8dvh, 16px);
+    padding: clamp(10px, 1.8dvh, 13px) 18px;
+    font-size: clamp(15px, 2.2dvh, 17px);
+  }
+
+  #login-screen .auth-switch {
+    margin-top: clamp(10px, 2dvh, 17px);
+    font-size: clamp(12px, 1.8dvh, 15px);
+  }
+
+  #login-screen .auth-switch button,
+  #register-screen .auth-return {
+    font-size: clamp(12px, 1.8dvh, 14px);
+  }
+
+  #register-screen .auth-return {
+    margin-top: clamp(8px, 1.8dvh, 15px);
+  }
+}
+
+@media (max-height: 560px) {
+  #login-screen,
+  #register-screen {
+    padding: 6px 16px;
+  }
+
+  #login-screen .auth-logo,
+  #register-screen .auth-logo {
+    width: clamp(34px, 8dvh, 44px);
+    height: clamp(34px, 8dvh, 44px);
+    margin-bottom: 2px;
+  }
+
+  #login-screen .auth-panel h1,
+  #register-screen .auth-panel h1 {
+    font-size: clamp(38px, 7dvh, 44px);
+  }
+
+  #login-screen .auth-tagline,
+  #register-screen .auth-tagline {
+    margin: 2px 0 5px;
+    font-size: clamp(13px, 2.8dvh, 15px);
+  }
+
+  #login-screen .auth-panel h2,
+  #register-screen .auth-panel h2 {
+    font-size: clamp(23px, 5dvh, 27px);
+  }
+
+  #login-screen .auth-description,
+  #register-screen .auth-description {
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+
+  #login-screen .auth-form label,
+  #register-screen .auth-form label {
+    margin: 5px 0 3px;
+    font-size: 10px;
+  }
+
+  #login-screen .auth-input,
+  #register-screen .auth-input {
+    min-height: clamp(36px, 7dvh, 42px);
+  }
+
+  #login-screen .auth-submit,
+  #register-screen .auth-submit {
+    margin-top: 8px;
+    padding: 9px 16px;
+    font-size: 14px;
+  }
+
+  #login-screen .auth-switch,
+  #register-screen .auth-return {
+    margin-top: 7px;
+  }
+}
+
+@media (max-height: 420px) {
+  #login-screen .auth-panel,
+  #register-screen .auth-panel {
+    transform: scale(.86);
+  }
+}
+
 /* Sesión activa dentro del teléfono. */
 .session-control {position:fixed;z-index:20;top:max(12px,env(safe-area-inset-top));right:14px;align-items:center;gap:8px;padding:7px 9px;border:1px solid #ffffff44;border-radius:999px;color:#fff;background:#1c124ecc;font:700 12px var(--sans);backdrop-filter:blur(7px);}
 #game-screen.active + .session-control {display:flex !important;}

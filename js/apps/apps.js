@@ -471,7 +471,7 @@
  };
  const oldInput=ig.input;
  ig.input=function(el){if(el.dataset.field==='ig-draft')this.drafts[this.state.chat]=el.value;else if(oldInput)oldInput.call(this,el);};
- ig.handle=function(a,v){if(a!=='ig-send')return handle.call(this,a,v);const id=this.state.chat;if(id===null)return;const text=(this.drafts[id]||'').trim();if(!text)return;(this.localMessages[id]||=[]).push({contenido:text,fecha_hora:Caught.ui.nextChatTime('instagram',id,this.localMessages[id])});this.drafts[id]='';U.refresh();const box=document.querySelector('#app-view .app-scroll');box.scrollTop=box.scrollHeight;document.querySelector('[data-field="ig-draft"]').focus();};
+ ig.handle=function(a,v){if(a!=='ig-send')return handle.call(this,a,v);const id=this.state.chat;if(id===null)return;const text=(this.drafts[id]||'').trim();if(!text)return;(this.localMessages[id]||=[]).push({contenido:text,fecha_hora:Caught.ui.nextChatTime('instagram',id,this.localMessages[id])});this.drafts[id]='';U.refresh();const box=document.querySelector('#app-view .app-scroll');box.scrollTop=box.scrollHeight;document.querySelector('[data-field="ig-draft"]').focus();Caught.main.scheduleProgressSave();};
  document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.isComposing&&ev.target.matches('[data-field="ig-draft"]')){ev.preventDefault();ig.handle('ig-send');}});
  /* AJUSTES — gráfico semanal y barras de uso con tiempos reales de la sesión.
     No se inventa actividad histórica para los otros días de la semana. */
@@ -503,7 +503,7 @@
 
  };
  w.input=function(el){if(el.dataset.field==='wa-draft'){this.drafts[this.state.chat]=el.value;const active=!!el.value.trim(),button=el.closest('.wa-compose').querySelector('.wa-primary');button.dataset.action=active?'wa-send':'wa-mic';button.setAttribute('aria-label',active?'Enviar mensaje':'Mensaje de voz');button.querySelector('.wa-mic-icon').hidden=active;button.querySelector('.wa-send-icon').hidden=!active;}else if(i)i.call(this,el);};
- w.handle=function(a,v){if(['wa-attach','wa-sticker','wa-camera','wa-mic'].includes(a)){U.toast('Esta función no está disponible en la investigación.');return;}if(a!=='wa-send')return h.call(this,a,v);const id=this.state.chat;if(id===null)return;const text=(this.drafts[id]||'').trim();if(!text)return;(this.localMessages[id]||=[]).push({contenido:text,fecha_hora:Caught.ui.nextChatTime('whatsapp',id,this.localMessages[id])});this.drafts[id]='';U.refresh();const box=document.querySelector('#app-view .app-scroll');box.scrollTop=box.scrollHeight;document.querySelector('[data-field="wa-draft"]').focus();};
+ w.handle=function(a,v){if(['wa-attach','wa-sticker','wa-camera','wa-mic'].includes(a)){U.toast('Esta función no está disponible en la investigación.');return;}if(a!=='wa-send')return h.call(this,a,v);const id=this.state.chat;if(id===null)return;const text=(this.drafts[id]||'').trim();if(!text)return;(this.localMessages[id]||=[]).push({contenido:text,fecha_hora:Caught.ui.nextChatTime('whatsapp',id,this.localMessages[id])});this.drafts[id]='';U.refresh();const box=document.querySelector('#app-view .app-scroll');box.scrollTop=box.scrollHeight;document.querySelector('[data-field="wa-draft"]').focus();Caught.main.scheduleProgressSave();};
  document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.isComposing&&ev.target.matches('[data-field="wa-draft"]')){ev.preventDefault();w.handle('wa-send');}});
 })();
 

@@ -1,10 +1,10 @@
 /* Backend local de CAUGHT!: SQLite, contraseñas hasheadas y sesiones. */
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const {DatabaseSync}=require('node:sqlite');
-const ROOT=__dirname,DATA_DIR=path.join(ROOT,'data'),PORT=Number(process.env.PORT||3000);
-fs.mkdirSync(DATA_DIR,{recursive:true});
-const db=new DatabaseSync(path.join(DATA_DIR,'caught.db'));
-db.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,password_salt TEXT NOT NULL,created_at TEXT NOT NULL,reset_hash TEXT,reset_salt TEXT,reset_expires INTEGER);CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,user_id TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(user_id) REFERENCES users(id));`);
+const ROOT=__dirname,DATA_DIR=path.join(ROOT,'data'),DB_PATH=path.resolve(process.env.CAUGHT_DB_PATH||path.join(DATA_DIR,'caught.db')),PORT=Number(process.env.PORT||3000);
+fs.mkdirSync(path.dirname(DB_PATH),{recursive:true});
+const db=new DatabaseSync(DB_PATH);
+db.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,password_salt TEXT NOT NULL,created_at TEXT NOT NULL,reset_hash TEXT,reset_salt TEXT,reset_expires INTEGER);CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,user_id TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(user_id) REFERENCES users(id));CREATE TABLE IF NOT EXISTS game_progress (user_id TEXT PRIMARY KEY,progress TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY(user_id) REFERENCES users(id));`);
 const hash=(value,salt=crypto.randomBytes(16).toString('hex'))=>new Promise((ok,fail)=>crypto.scrypt(value,salt,64,(err,key)=>err?fail(err):ok({salt,hash:key.toString('hex')})));
 async function matches(value,savedHash,savedSalt){if(!savedHash||!savedSalt)return false;const candidate=await hash(value,savedSalt);return crypto.timingSafeEqual(Buffer.from(candidate.hash,'hex'),Buffer.from(savedHash,'hex'));}
 function json(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body));}
@@ -18,7 +18,7 @@ const clearSessionCookie='caught_session=; HttpOnly; SameSite=Lax; Path=/; Max-A
 const publicUser=user=>({name:user.name,email:user.email});
 function newSession(userId){const token=crypto.randomBytes(32).toString('hex');db.prepare('INSERT INTO sessions (token,user_id,created_at) VALUES (?,?,?)').run(token,userId,new Date().toISOString());return token;}
 async function api(req,res){
- const data=req.method==='POST'?await readBody(req):{},email=String(data.email||'').trim().toLowerCase();
+ const data=['POST','PUT'].includes(req.method)?await readBody(req):{},email=String(data.email||'').trim().toLowerCase();
  if(req.url==='/api/auth/register'){
   const name=String(data.name||'').trim();
   if(name.length<3||!validEmail(email)||!validPassword(data.password))return json(res,400,{error:'Completá nombre, correo válido y una contraseña de al menos 6 caracteres.'});
@@ -37,6 +37,23 @@ async function api(req,res){
  if(req.url==='/api/auth/session'){
   const user=db.prepare('SELECT users.name,users.email FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=?').get(sessionToken(req));
   return user?json(res,200,{user}):json(res,401,{error:'Sesión no válida.'});
+ }
+ if(req.url==='/api/progress'&&(req.method==='GET'||req.method==='PUT'||req.method==='DELETE')){
+  const user=db.prepare('SELECT users.id FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=?').get(sessionToken(req));
+  if(!user)return json(res,401,{error:'Iniciá sesión para acceder al progreso.'});
+  if(req.method==='GET'){
+   const saved=db.prepare('SELECT progress,updated_at FROM game_progress WHERE user_id=?').get(user.id);
+   return json(res,200,{progress:saved?JSON.parse(saved.progress):null,updatedAt:saved?.updated_at||null});
+  }
+  if(req.method==='DELETE'){
+   db.prepare('DELETE FROM game_progress WHERE user_id=?').run(user.id);
+   return json(res,200,{message:'Progreso eliminado.'});
+  }
+  if(!data.progress||typeof data.progress!=='object'||Array.isArray(data.progress))return json(res,400,{error:'El progreso enviado no es válido.'});
+  const serialized=JSON.stringify(data.progress);
+  if(serialized.length>90000)return json(res,413,{error:'El progreso supera el tamaño permitido.'});
+  db.prepare('INSERT INTO game_progress (user_id,progress,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET progress=excluded.progress,updated_at=excluded.updated_at').run(user.id,serialized,new Date().toISOString());
+  return json(res,200,{message:'Progreso guardado.'});
  }
  if(req.url==='/api/auth/logout'){const token=sessionToken(req);if(token)db.prepare('DELETE FROM sessions WHERE token=?').run(token);res.setHeader('Set-Cookie',clearSessionCookie);return json(res,200,{message:'Sesión cerrada.'});}
  if(req.url==='/api/auth/request-reset'){
